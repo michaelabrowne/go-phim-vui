@@ -60,6 +60,18 @@ h2 small,h3 small{font-weight:500;color:var(--muted);font-size:.65em;margin-left
 .seg button:disabled{opacity:.4;cursor:not-allowed}
 .seg.small button{font-size:13px;padding:6px 10px}
 
+/* ---------- registration ---------- */
+.profile-panel{width:min(460px,100%);margin:auto 0;display:grid;gap:8px}
+.profile-panel h1{margin:0 0 10px;font-size:30px}
+.profile-panel h1 small{font-size:16px;font-weight:500;color:var(--ink2)}
+.profile-panel label{font-weight:700}
+.profile-panel label span{font-weight:500;color:var(--ink2)}
+.profile-panel .typebox{margin-bottom:8px}
+.profile-note{margin:8px 0 0;font-size:14px;color:var(--ink2);line-height:1.45}
+.profile-note span{display:block}
+.hero .profile-btn{display:inline-flex;align-items:center;gap:8px;max-width:min(100%,420px);margin-top:16px}
+.profile-btn strong{color:var(--ink);overflow:hidden;text-overflow:ellipsis}
+
 /* ---------- home ---------- */
 .hero{text-align:center;margin:3vh 0 2vh}
 .hero h1{margin:0;font-size:clamp(40px,7vw,72px);letter-spacing:.01em;color:#2b5a8f;text-shadow:0 3px 0 #fff}
@@ -111,11 +123,11 @@ h2 small,h3 small{font-weight:500;color:var(--muted);font-size:.65em;margin-left
 .word{display:inline-block;border-radius:8px;padding:0 2px}
 .word.cur{background:#eaf2ff}
 .ch{position:relative;transition:color .1s}
-.ch.todo{color:#9fb0c0}
-.ch.ok{color:var(--green)}
-.ch.near{color:var(--amber);background:#fff2d3;border-radius:4px}
-.ch.bad{color:var(--red);background:#ffe1de;border-radius:4px}
-.ch.extra{color:var(--red);background:#ffe1de;border-radius:4px;text-decoration:line-through}
+.ch.todo{color:#52667a}
+.ch.ok{color:#17694d}
+.ch.near{color:#80530b;background:#fff2d3;border-radius:4px}
+.ch.bad,.ch.extra{color:#a12f2a;background:#ffe1de;border-radius:4px}
+.ch.extra{text-decoration:line-through}
 .ch.caret::before{content:"";position:absolute;left:-1px;top:12%;bottom:8%;width:3px;border-radius:2px;background:var(--blue);animation:blink 1s steps(2) infinite}
 .ch.caret.end{display:inline-block;width:2px}
 @keyframes blink{50%{opacity:0}}

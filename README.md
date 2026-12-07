@@ -2,6 +2,8 @@
 
 A browser typing game that helps children practise typing in Vietnamese and English on Windows and Mac, including Vietnamese diacritics. It works in Edge, Chrome, Safari and Firefox. Open `index.html` directly; it needs no install, server or internet connection.
 
+Enter your name and age in whole years to start. Select your name on the home screen to edit your profile. Each browser keeps one learner profile and its progress in local storage.
+
 ## What's inside
 
 - **Bài học · Lessons**: 18 lessons in three tracks.
@@ -24,7 +26,7 @@ Instructions are spoken in Vietnamese. The 🗣️ button repeats them, and 💬
 
 ## How the checking works
 
-The game compares the text in the typing box, not individual keystrokes. That lets it accept the system Telex/VNI keyboards on Mac and Windows 11, UniKey/EVKey, dead keys and Option-key accents. Words are compared after Unicode normalisation, ignoring where the tone mark sits, so *hòa* and *hoà* both count. Letters that are right but still missing a mark are shown in amber until the word is finished.
+The game compares the text in the typing box after Unicode normalisation. This supports system Telex and VNI keyboards, UniKey and EVKey, dead keys, and Option-key accents. English words must match the displayed spelling, including the exact accent position. Vietnamese words accept both tone placements in words such as *hòa* and *hoà*. Vietnamese letters that still need a mark are shown in amber while you type.
 
 ## Files
 

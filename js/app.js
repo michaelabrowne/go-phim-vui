@@ -12,6 +12,8 @@
   let DB; try { DB = JSON.parse(localStorage.getItem(STORE)) || {}; } catch (e) { DB = {}; }
   DB.s = Object.assign({ os: detectOS(), en: 'us', vi: 'telex', ime: 'os', sound: true, voice: true, osk: true }, DB.s || {});
   DB.lessons = DB.lessons || {}; DB.best = DB.best || {};
+  if (typeof DB.profile?.name !== 'string' || !DB.profile.name.trim() ||
+      !Number.isSafeInteger(DB.profile.age) || DB.profile.age < 1) DB.profile = null;
   const S = DB.s;
   const save = () => { try { localStorage.setItem(STORE, JSON.stringify(DB)); } catch (e) {} };
   SFX.enabled = S.sound; VOICE.enabled = S.voice;
@@ -36,23 +38,80 @@
 
   // ---------- screens ----------
   let current = 'home', leave = null, screenSay = 'welcome';
+  const screenTimers = new Set();
+  function afterScreen(callback, delay) {
+    const timer = setTimeout(() => {
+      screenTimers.delete(timer);
+      callback();
+    }, delay);
+    screenTimers.add(timer);
+  }
   function go(id) {
+    if (!DB.profile) id = 'register';
+    screenTimers.forEach(timer => clearTimeout(timer));
+    screenTimers.clear();
     if (leave) { const f = leave; leave = null; f(); }
     VOICE.stop();
     $$('.screen').forEach(s => s.classList.toggle('on', s.id === id));
     current = id;
-    $('#back').classList.toggle('hidden', id === 'home');
-    ({ home: () => { screenSay = 'welcome'; }, lessons: openLessons, balloons: openBalloons, speed: openSpeed, setup: openSetup })[id]?.();
+    $('#back').classList.toggle('hidden', !DB.profile || id === 'home');
+    $('#kbPill').classList.toggle('hidden', id === 'register');
+    $('#replay').classList.toggle('hidden', id === 'register');
+    ({ home: openHome, register: openProfile, lessons: openLessons, balloons: openBalloons, speed: openSpeed, setup: openSetup })[id]?.();
   }
   $$('[data-go]').forEach(b => b.onclick = () => { SFX.tick(); go(b.dataset.go); });
-  $('#back').onclick = () => go(current === 'play' ? 'lessons' : 'home');
+  $('#back').onclick = () => {
+    const fromProfile = current === 'register';
+    go(current === 'play' ? 'lessons' : 'home');
+    if (fromProfile && DB.profile) $('#profileBtn').focus();
+  };
   $('#replay').onclick = () => typeof screenSay === 'function' ? screenSay() : say(screenSay);
+
+  // ---------- learner profile ----------
+  const profileForm = $('#profileForm');
+  const profileName = $('#profileName');
+  const profileAge = $('#profileAge');
+  function openHome() {
+    screenSay = 'welcome';
+    $('#profileDisplay').textContent = DB.profile.name;
+  }
+  function openProfile() {
+    const profile = DB.profile;
+    profileName.setCustomValidity('');
+    profileAge.setCustomValidity('');
+    profileName.value = profile?.name || '';
+    profileAge.value = profile?.age ?? '';
+    $('#profileTitleVi').textContent = profile ? 'Hồ sơ' : 'Đăng ký';
+    $('#profileTitleEn').textContent = profile ? 'Edit profile' : 'Register';
+    $('#profileSubmit').textContent = profile ? 'Lưu · Save' : 'Bắt đầu · Start';
+    profileName.focus();
+  }
+  $('#profileBtn').onclick = () => go('register');
+  profileName.oninput = () => profileName.setCustomValidity('');
+  profileAge.oninput = () => profileAge.setCustomValidity('');
+  profileForm.onsubmit = e => {
+    e.preventDefault();
+    const name = profileName.value.trim();
+    const age = profileAge.valueAsNumber;
+    profileName.setCustomValidity(name ? '' : 'Nhập tên của bạn. · Enter your name.');
+    profileAge.setCustomValidity(Number.isSafeInteger(age) && age >= 1 ? '' : 'Nhập tuổi theo năm. · Enter your age in whole years.');
+    if (!profileForm.reportValidity()) return;
+    const editing = !!DB.profile;
+    DB.profile = { name, age };
+    save();
+    go('home');
+    if (editing) $('#profileBtn').focus();
+    else {
+      $('#home h1').focus();
+      say('welcome');
+    }
+  };
 
   // The welcome is spoken after the first click or key (browsers block sound before that).
   let greeted = false;
   const greet = () => {
     if (greeted) return; greeted = true; SFX.init();
-    if (current === 'home') setTimeout(() => say('welcome'), 150);
+    if (current === 'home') afterScreen(() => say('welcome'), 150);
   };
   addEventListener('pointerdown', greet, { once: false });
   addEventListener('keydown', greet);
@@ -85,7 +144,7 @@
   }
   let composing = false;
   addEventListener('compositionstart', () => composing = true, true);
-  addEventListener('compositionend', e => { composing = false; setTimeout(() => e.target.dispatchEvent(new Event('input')), 0); }, true);
+  addEventListener('compositionend', e => { composing = false; afterScreen(() => e.target.dispatchEvent(new Event('input')), 0); }, true);
 
   // =====================================================================
   // LESSON LIST
@@ -120,27 +179,31 @@
 
   function startLesson(id) {
     const L = LESSONS.find(l => l.id === id);
-    Object.assign(P, { L, i: 0, errors: 0, chars: 0, words: 0, ms: 0, lastLang: null, warned: {} });
     go('play');
+    Object.assign(P, { L, i: 0, errors: 0, chars: 0, words: 0, ms: 0, lastLang: null, warned: {} });
     $('#pTitle').textContent = L.title;
     $('#pSub').textContent = L.en;
     $('#pTip').textContent = L.tip;
     screenSay = () => VOICE.say(L.tip, 'vi');
-    leave = () => { $('#modal').classList.add('hidden'); };
+    leave = () => {
+      $('#modal').classList.add('hidden');
+      $('#pTarget').classList.remove('cheer');
+    };
     loadLine();
-    setTimeout(() => VOICE.say(L.tip, 'vi'), 250);
+    afterScreen(() => VOICE.say(L.tip, 'vi'), 250);
   }
 
   function loadLine() {
     const ln = lineOf(P.L, P.i);
     Object.assign(P, { target: ln.t.normalize('NFC'), lang: ln.lang, tw: ln.t.normalize('NFC').split(' '), wrong: new Set(), t0: 0, doneCount: 0, finished: false });
+    P.deadKeyValue = null;
     $('#pDots').innerHTML = P.L.lines.map((_, i) => `<i class="${i < P.i ? 'done' : i === P.i ? 'now' : ''}"></i>`).join('');
     const vi = P.lang === 'vi';
     const changed = P.lastLang && P.lastLang !== P.lang;
     $('#pLangBar').innerHTML = `<span class="lang ${vi ? 'vi' : 'en'} ${changed ? 'flash' : ''}">${vi ? '🇻🇳 Tiếng Việt' : '🇬🇧 English'}</span>
       <span class="kbname">${vi ? (gameIme() ? `Bộ gõ ${methodName()} của trò chơi đang bật` : `Bật bàn phím tiếng Việt ${methodName()}`) : `Dùng bàn phím ${esc(enName())}`}
       <em>${vi ? '' : ''}${switchKeys()}</em></span>${vi ? legend() : ''}`;
-    if (changed) setTimeout(() => say(vi ? 'switchVi' : 'switchEn'), 200);
+    if (changed) afterScreen(() => say(vi ? 'switchVi' : 'switchEn'), 200);
     P.lastLang = P.lang;
     KB.render($('#pKb'), vi ? viLayout() : S.en, S.os);
     $('.osk-wrap').classList.toggle('collapsed', !S.osk);
@@ -175,7 +238,7 @@
       let inner = '';
       const tc = [...t];
       if (u === undefined) inner = tc.map(c => `<span class="ch todo">${esc(c)}</span>`).join('');
-      else if (VN.sameWord(u, t)) inner = tc.map(c => `<span class="ch ok">${esc(c)}</span>`).join('');
+      else if (VN.sameWord(u, t, P.lang)) inner = tc.map(c => `<span class="ch ok">${esc(c)}</span>`).join('');
       else {
         const uc = [...u];
         tc.forEach((c, j) => {
@@ -183,7 +246,7 @@
           let s;
           if (d === undefined) s = i < cur ? 'bad' : 'todo';
           else if (d === c) s = 'ok';
-          else if (VN.plain(d) === VN.plain(c)) s = i < cur ? 'bad' : 'near';
+          else if (P.lang === 'vi' && VN.plain(d) === VN.plain(c)) s = i < cur ? 'bad' : 'near';
           else s = 'bad';
           if (s === 'bad') wrong.add(i + ':' + j);
           const caret = i === cur && j === uc.length ? ' caret' : '';
@@ -192,7 +255,7 @@
         uc.slice(tc.length).forEach((c, j) => { wrong.add(i + ':x' + j); inner += `<span class="ch extra">${esc(c)}</span>`; });
         if (i === cur && uc.length >= tc.length) inner += '<span class="ch caret end"></span>';
       }
-      if (u === undefined && i === cur + 1 && VN.sameWord(typed[cur], P.tw[cur])) cls += ' next';
+      if (u === undefined && i === cur + 1 && VN.sameWord(typed[cur], P.tw[cur], P.lang)) cls += ' next';
       html += `<span class="${cls}">${inner}</span>`;
       if (i < P.tw.length - 1) html += `<span class="space ${u !== undefined && i < cur ? 'ok' : ''}"> </span>`;
     });
@@ -206,22 +269,26 @@
     const cur = typed.length - 1;
     if (cur >= P.tw.length) return { back: true };
     const u = typed[cur], t = P.tw[cur];
-    if (VN.sameWord(u, t)) return cur < P.tw.length - 1 ? { groups: [[KB.step(' ', S.en)]], k: 0, space: true } : { done: true };
+    if (VN.sameWord(u, t, P.lang)) return cur < P.tw.length - 1 ? { groups: [[KB.step(' ', S.en, S.os)]], k: 0, space: true } : { done: true };
     if (P.lang === 'vi') {
       const keys = VN.keysFor(t, S.vi);
       const k = VN.progress(u, keys, S.vi);
-      return { groups: keys.map(c => [KB.step(c, viLayout())]), k, keys };
+      const remaining = k < 0 && VN.remainingKeys(u, t, S.vi);
+      return {
+        groups: (remaining || keys).map(c => [KB.step(c, viLayout(), S.os)]),
+        k: remaining ? 0 : k,
+        keys,
+      };
     }
     const tc = [...t], uc = [...u];
     let k = 0;
     while (k < uc.length && uc[k] === tc[k]) k++;
     if (k < uc.length) k = -1;
-    const winIntl = S.os === 'win' && S.en === 'intl';
-    return { k, groups: tc.map(c => /[^\x00-\x7f]/.test(c) ? KB.accentSteps(c, S.os, S.en)
-      : (winIntl && (c === "'" || c === '"')) ? [KB.step(c, S.en), { label: 'Space', codes: ['Space'] }] : [KB.step(c, S.en)]) };
+    return { k, groups: tc.map(c => KB.englishSteps(c, S.os, S.en)) };
   }
 
   function renderHint(hint) {
+    P.hint = hint;
     const box = $('#pHint');
     $$('#pKb .key.next').forEach(k => k.classList.remove('next'));
     const light = codes => codes.forEach(c => $(`#pKb .key[data-code="${c}"]`)?.classList.add('next'));
@@ -231,15 +298,16 @@
       light(['Backspace']);
       return;
     }
-    const caps = hint.groups.map((g, i) => {
-      const st = i < hint.k ? 'done' : i === hint.k ? 'now' : '';
-      return g.map(s => `<span class="cap ${st} ${s.missing ? 'missing' : ''}">${esc(s.label)}</span>`).join('<span class="then">→</span>');
-    }).join('');
+    const step = typeof P.deadKeyValue === 'string' ? 1 : 0;
+    const caps = hint.groups.map((group, i) => group.map((s, j) => {
+      const st = i < hint.k || (i === hint.k && j < step) ? 'done' : i === hint.k && j === step ? 'now' : '';
+      return `<span class="cap ${st} ${s.missing ? 'missing' : ''}">${esc(s.label)}</span>`;
+    }).join('<span class="then">→</span>')).join('');
     const now = hint.groups[hint.k] || [];
-    const first = now[0];
+    const first = now[step];
     let finger = '';
     if (first && first.codes.length) {
-      const f = KB.FINGER[first.codes[first.codes.length > 1 && /Shift|Alt/.test(first.codes[1]) ? 0 : 0]];
+      const f = KB.FINGER[first.codes[0]];
       finger = `<span class="finger"><i class="dot f-${f}"></i>Dùng ${KB.FINGER_NAME[f] || ''}</span>`;
       light(first.codes);
     } else if (first && first.missing) {
@@ -262,12 +330,14 @@
     const v = pInput.value.normalize('NFC');
     if (v && !P.t0) P.t0 = performance.now();
     const { wrong, cur, typed } = renderTarget(v);
-    let fresh = 0;
-    wrong.forEach(w => { if (!P.wrong.has(w)) fresh++; });
-    if (fresh) { P.errors += fresh; SFX.error(); }
-    P.wrong = wrong;
+    if (!composing) {
+      let fresh = 0;
+      wrong.forEach(w => { if (!P.wrong.has(w)) fresh++; });
+      if (fresh) { P.errors += fresh; SFX.error(); }
+      P.wrong = wrong;
+    }
     // a word was just finished correctly
-    const doneWords = typed.slice(0, cur).filter((u, i) => VN.sameWord(u, P.tw[i] || '')).length;
+    const doneWords = typed.slice(0, cur).filter((u, i) => VN.sameWord(u, P.tw[i] || '', P.lang)).length;
     if (doneWords > P.doneCount) SFX.word();
     P.doneCount = doneWords;
     const hint = hintFor(typed);
@@ -279,10 +349,29 @@
     if (P.lang === 'vi' && hint.keys && hint.k < 0 && w.length >= 2 && hint.keys.join('').startsWith(w) && !gameIme())
       warn('setupRaw', '⚠️ Hình như bàn phím tiếng Việt chưa bật. <button class="linkbtn" data-fix>Mở Cài bàn phím</button> hoặc <button class="linkbtn" data-game>dùng bộ gõ của trò chơi</button>.');
 
-    if (VN.canonLine(v) === VN.canonLine(P.target) && v.trim().split(/\s+/).length === P.tw.length && !composing) lineDone();
+    if (!composing && VN.canonLine(v, P.lang) === VN.canonLine(P.target, P.lang) && v.trim().split(/\s+/).length === P.tw.length) lineDone();
   }
-  pInput.addEventListener('input', updateLine);
-  pInput.addEventListener('keydown', e => { if (e.key.length === 1 && !e.metaKey && !e.ctrlKey) SFX.key(); if (e.key === 'Enter') updateLine(); });
+  pInput.addEventListener('input', () => {
+    if (P.deadKeyValue !== pInput.value) P.deadKeyValue = null;
+    updateLine();
+  });
+  function resetDeadKeyHint() {
+    if (typeof P.deadKeyValue !== 'string') return;
+    P.deadKeyValue = null;
+    renderHint(P.hint);
+  }
+  pInput.addEventListener('keydown', e => {
+    if (e.key.length === 1 && !e.metaKey && !e.ctrlKey) SFX.key();
+    const steps = P.hint?.groups?.[P.hint.k];
+    // A dead key has no value until the following key commits it.
+    if (e.key === 'Dead' && steps?.length > 1 && e.code === steps[0].codes[0]) {
+      P.deadKeyValue = pInput.value;
+      renderHint(P.hint);
+    }
+    if (e.key === 'Escape' || e.key === 'Backspace') resetDeadKeyHint();
+    if (e.key === 'Enter') updateLine();
+  });
+  pInput.addEventListener('blur', resetDeadKeyHint);
   $('#pWarn').addEventListener('click', e => {
     if (e.target.matches('[data-fix]')) go('setup');
     if (e.target.matches('[data-game]')) { S.ime = 'game'; if (S.vi === 'vnwin') S.vi = 'telex'; save(); refreshBar(); P.warned = {}; loadLine(); }
@@ -296,17 +385,18 @@
   };
 
   function lineDone() {
+    if (current !== 'play' || P.finished) return;
     P.finished = true;
     P.ms += performance.now() - (P.t0 || performance.now());
     P.chars += [...P.target].length;
     P.words += P.tw.length;
     pInput.disabled = true;
     $('#pTarget').classList.add('cheer');
-    setTimeout(() => $('#pTarget').classList.remove('cheer'), 500);
+    afterScreen(() => $('#pTarget').classList.remove('cheer'), 500);
     if (P.i + 1 < P.L.lines.length) {
       SFX.line();
-      setTimeout(() => { P.i++; loadLine(); }, 650);
-    } else setTimeout(lessonDone, 450);
+      afterScreen(() => { P.i++; loadLine(); }, 650);
+    } else lessonDone();
   }
 
   function lessonDone() {
@@ -316,8 +406,12 @@
     const prev = DB.lessons[P.L.id] || {};
     DB.lessons[P.L.id] = { stars: Math.max(stars, prev.stars || 0), acc: Math.max(acc, prev.acc || 0), wpm: Math.max(wpm, prev.wpm || 0) };
     save();
+    afterScreen(() => showLessonResult(acc, wpm, stars), 450);
+  }
+
+  function showLessonResult(acc, wpm, stars) {
     SFX.win();
-    setTimeout(() => say('stars' + stars), 300);
+    afterScreen(() => say('stars' + stars), 300);
     const idx = LESSONS.indexOf(P.L);
     const next = LESSONS[idx + 1];
     const m = $('#modal');
@@ -345,10 +439,10 @@
   // WORD BALLOONS
   // =====================================================================
   const G = { lang: 'vi', level: 'easy', running: false, paused: false, list: [], raf: 0 };
-  const bInput = $('#bInput'), bSky = $('#bSky');
+  const bInput = $('#bInput'), bSky = $('#bSky'), bPause = $('#bPause');
   const COLORS = ['#ff9aa2', '#ffc38b', '#ffe08a', '#a8e6a1', '#8fd3f4', '#b9a7f5', '#f7a8d8'];
   // In the mixed game, only add accents when the text is heading for a Vietnamese balloon.
-  attachIme(bInput, () => G.lang !== 'en', (word, r, ch, v) => {
+  attachIme(bInput, () => G.running && !G.paused && G.lang !== 'en', (word, r, ch, v) => {
     if (G.lang === 'vi') return true;
     const after = VN.plain(v.slice(0, v.length - word.length) + r).trimStart().toLowerCase();
     return G.list.some(b => b.lang === 'vi' && VN.plain(b.word).toLowerCase().startsWith(after));
@@ -360,20 +454,24 @@
     bSky.innerHTML = '';
     leave = stopGame;
     balloonMenu();
-    setTimeout(() => say('balloons'), 200);
+    afterScreen(() => say('balloons'), 200);
   }
   function balloonMenu(over) {
     const o = $('#bOverlay');
-    const best = DB.best['b_' + G.lang + '_' + G.level] || 0;
+    $('#bPlay').inert = true;
     o.innerHTML = `<div class="dialog">
-      ${over ? `<h2>Hết lượt! <small>Game over</small></h2><div class="stats"><div><b>${G.score}</b><small>Điểm · Score</small></div><div><b>${best}</b><small>Cao nhất · Best</small></div></div>` :
-        `<h2>🎈 Bong bóng chữ <small>Word balloons</small></h2><p class="tip">${SAY.balloons}</p>`}
-      <div class="seg" id="gLang">${[['vi', 'Tiếng Việt'], ['en', 'English'], ['mix', 'Cả hai · Both']].map(([v, t]) => `<button data-v="${v}" class="${G.lang === v ? 'on' : ''}">${t}</button>`).join('')}</div>
-      <div class="seg" id="gLevel">${[['easy', 'Dễ · Easy'], ['mid', 'Vừa · Medium'], ['hard', 'Khó · Hard']].map(([v, t]) => `<button data-v="${v}" class="${G.level === v ? 'on' : ''}">${t}</button>`).join('')}</div>
+      ${over ? `<h2 id="bMenuTitle">Hết lượt! <small>Game over</small></h2><div class="stats"><div><b>${G.score}</b><small>Điểm · Score</small></div><div><b id="gBest"></b><small>Cao nhất · Best</small></div></div>` :
+        `<h2 id="bMenuTitle">🎈 Bong bóng chữ <small>Word balloons</small></h2><p class="tip">${SAY.balloons}</p>`}
+      <div class="seg" id="gLang" role="group" aria-label="Ngôn ngữ · Language"><button data-v="vi">Tiếng Việt</button><button data-v="en">English</button><button data-v="mix">Cả hai · Both</button></div>
+      <div class="seg" id="gLevel" role="group" aria-label="Độ khó · Difficulty"><button data-v="easy">Dễ · Easy</button><button data-v="mid">Vừa · Medium</button><button data-v="hard">Khó · Hard</button></div>
       <div class="actions"><button class="btn primary" id="gStart">${over ? '↻ Chơi lại' : '▶ Bắt đầu'}</button></div></div>`;
     o.classList.remove('hidden');
-    o.querySelectorAll('#gLang button').forEach(b => b.onclick = () => { G.lang = b.dataset.v; balloonMenu(over); });
-    o.querySelectorAll('#gLevel button').forEach(b => b.onclick = () => { G.level = b.dataset.v; balloonMenu(over); });
+    const refreshBest = () => {
+      if (over) $('#gBest').textContent = DB.best['b_' + G.lang + '_' + G.level] || 0;
+    };
+    segInit('#gLang', () => G.lang, v => { G.lang = v; refreshBest(); });
+    segInit('#gLevel', () => G.level, v => { G.level = v; refreshBest(); });
+    refreshBest();
     $('#gStart').onclick = startGame;
     $('#gStart').focus();
   }
@@ -381,22 +479,37 @@
   function startGame() {
     $('#bOverlay').classList.add('hidden');
     bSky.innerHTML = '';
-    Object.assign(G, { running: true, paused: false, score: 0, hearts: 5, list: [], spawnIn: 0.3, t: 0, last: performance.now() });
+    Object.assign(G, { running: true, paused: false, score: 0, hearts: 5, list: [], spawnIn: 0.3, last: performance.now() });
     $('#bScore').textContent = '0';
     hearts();
-    bInput.value = ''; bInput.disabled = false; bInput.focus();
+    $('#bPlay').inert = false;
+    bInput.value = '';
+    syncBalloonPause();
+    bInput.focus();
     cancelAnimationFrame(G.raf);
     G.raf = requestAnimationFrame(tick);
   }
   function stopGame() { G.running = false; cancelAnimationFrame(G.raf); }
+  function syncBalloonPause() {
+    const label = G.paused ? 'Tiếp tục · Resume' : 'Tạm dừng · Pause';
+    bPause.textContent = G.paused ? '▶' : '⏸';
+    bPause.title = label;
+    bPause.setAttribute('aria-label', label);
+    bInput.disabled = G.paused;
+  }
   function togglePause() {
     if (!G.running) return;
     G.paused = !G.paused;
-    $('#bPause').textContent = G.paused ? '▶' : '⏸';
-    bSky.classList.toggle('paused', G.paused);
-    if (G.paused) { say('paused'); } else { G.last = performance.now(); bInput.focus(); }
+    syncBalloonPause();
+    if (G.paused) {
+      bPause.focus();
+      say('paused');
+    } else {
+      G.last = performance.now();
+      bInput.focus();
+    }
   }
-  $('#bPause').onclick = togglePause;
+  bPause.onclick = togglePause;
   addEventListener('blur', () => { if (current === 'balloons' && G.running && !G.paused) togglePause(); });
 
   function spawn() {
@@ -466,60 +579,82 @@
     SFX.pop();
   }
   bInput.addEventListener('input', () => {
-    if (!G.running) return;
+    if (!G.running || G.paused) return;
     const v = bInput.value.normalize('NFC');
     const typed = v.trim();
     const pt = VN.plain(typed).toLowerCase();
     G.list.forEach(b => b.el.classList.toggle('aim', !!pt && VN.plain(b.word).toLowerCase().startsWith(pt)));
     if (composing || !typed) return;
-    const hit = G.list.find(b => VN.canonLine(b.word) === VN.canonLine(typed));
+    const hit = G.list.find(b => VN.canonLine(b.word, b.lang) === VN.canonLine(typed, b.lang));
     if (hit) { popBalloon(hit); bInput.value = ''; G.list.forEach(b => b.el.classList.remove('aim')); return; }
     if (/\s$/.test(v)) {
-      const tw = typed.split(/\s+/).map(VN.canon);
-      const partial = G.list.some(b => { const bw = b.word.split(' ').map(VN.canon); return bw.length > tw.length && tw.every((w, i) => w === bw[i]); });
+      const tw = typed.split(/\s+/);
+      const partial = G.list.some(b => {
+        const bw = b.word.split(' ');
+        return bw.length > tw.length && tw.every((w, i) => VN.sameWord(w, bw[i], b.lang));
+      });
       if (!partial) { SFX.error(); bInput.value = ''; bInput.classList.add('nope'); setTimeout(() => bInput.classList.remove('nope'), 300); }
     }
   });
   bInput.addEventListener('keydown', e => { if (e.key.length === 1 && !e.metaKey && !e.ctrlKey) SFX.key(); });
   function gameOver() {
     stopGame();
+    $('#bPlay').inert = true;
     bInput.disabled = true;
     const k = 'b_' + G.lang + '_' + G.level;
     DB.best[k] = Math.max(DB.best[k] || 0, G.score); save();
     say('balloonsOver');
-    setTimeout(() => balloonMenu(true), 400);
+    afterScreen(() => balloonMenu(true), 400);
   }
 
   // =====================================================================
-  // SPEED TEST (one minute of common words)
+  // SPEED TEST
   // =====================================================================
   const T = { lang: 'vi', dur: 60 };
-  const tInput = $('#tInput');
+  const tInput = $('#tInput'), tWords = $('#tWords'), tInner = $('#tInner');
   attachIme(tInput, () => T.lang === 'vi');
   function openSpeed() {
     screenSay = 'speed';
     leave = () => clearInterval(T.timer);
     resetSpeed();
-    setTimeout(() => say('speed'), 200);
+    afterScreen(() => say('speed'), 200);
   }
   function segInit(id, get, set) {
     const seg = $(id);
     seg.querySelectorAll('button').forEach(b => {
-      b.classList.toggle('on', b.dataset.v === String(get()));
+      const selected = b.dataset.v === String(get());
+      b.classList.toggle('on', selected);
+      b.setAttribute('aria-pressed', String(selected));
       b.onclick = () => { set(b.dataset.v); segInit(id, get, set); };
     });
+  }
+  function appendSpeedWords() {
+    const source = TYPING.SPEED_WORDS[T.lang];
+    const batch = document.createDocumentFragment();
+    for (let i = 0; i < 64; i++) {
+      const last = T.words[T.words.length - 1]?.textContent;
+      let word;
+      do { word = rnd(source).normalize('NFC'); } while (word === last);
+      const span = document.createElement('span');
+      span.dataset.i = T.words.length;
+      span.textContent = word;
+      if (T.words.length) batch.append(' ');
+      batch.append(span);
+      T.words.push(span);
+    }
+    tInner.append(batch);
   }
   function resetSpeed() {
     clearInterval(T.timer);
     segInit('#tLang', () => T.lang, v => { T.lang = v; resetSpeed(); });
     segInit('#tDur', () => T.dur, v => { T.dur = +v; resetSpeed(); });
-    const src = TYPING.SPEED_WORDS[T.lang];
-    T.words = []; for (let i = 0; i < 400; i++) { let w; do w = rnd(src); while (w === T.words[i - 1]); T.words.push(w.normalize('NFC')); }
-    Object.assign(T, { i: 0, ok: 0, bad: 0, chars: 0, started: false, left: T.dur, over: false });
-    $('#tInner').innerHTML = T.words.map((w, i) => `<span data-i="${i}">${esc(w)}</span>`).join(' ');
-    $('#tWords').scrollTop = 0;
+    Object.assign(T, { words: [], current: null, i: 0, ok: 0, bad: 0, chars: 0, end: 0, over: false });
+    tInner.replaceChildren();
+    appendSpeedWords();
+    tWords.scrollTop = 0;
     $('#tResult').classList.add('hidden');
     $('#tTimer').textContent = fmt(T.dur);
+    $('#tTimer').classList.remove('low');
     const best = DB.best['t_' + T.lang + '_' + T.dur];
     $('#tBest').innerHTML = best ? `🏆 Cao nhất · Best: <b>${best}</b> từ/phút` : '';
     tInput.value = ''; tInput.disabled = false; tInput.lang = T.lang;
@@ -528,47 +663,59 @@
     tInput.focus();
   }
   const fmt = s => Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
-  function markCurrent(bad) {
-    const sp = $(`#tInner span[data-i="${T.i}"]`);
-    $$('#tInner span.cur').forEach(s => s.classList.remove('cur', 'wrongnow'));
-    if (!sp) return;
-    sp.classList.add('cur');
-    sp.classList.toggle('wrongnow', !!bad);
-    const box = $('#tWords');
-    const top = sp.offsetTop - $('#tInner').offsetTop;
-    if (top > box.scrollTop + sp.offsetHeight * 0.5 || top < box.scrollTop) box.scrollTop = top;
+  function markCurrent(partial = '') {
+    const word = T.words[T.i];
+    if (word !== T.current) {
+      T.current?.classList.remove('cur', 'wrongnow');
+      T.current = word;
+      word.classList.add('cur');
+      const top = word.offsetTop;
+      if (top > tWords.scrollTop + word.offsetHeight * 0.5 || top < tWords.scrollTop) tWords.scrollTop = top;
+    }
+    const prefix = T.lang === 'vi' ? s => VN.plain(s).toLowerCase() : s => s;
+    word.classList.toggle('wrongnow', !prefix(word.textContent).startsWith(prefix(partial)));
   }
   function submitWord(w) {
-    const target = T.words[T.i];
-    const ok = VN.sameWord(w, target);
-    const sp = $(`#tInner span[data-i="${T.i}"]`);
-    sp.classList.add(ok ? 'good' : 'wrong');
-    if (ok) { T.ok++; T.chars += [...target].length + 1; SFX.word(); } else { T.bad++; SFX.error(); }
+    const word = T.words[T.i];
+    const target = word.textContent;
+    const ok = VN.sameWord(w, target, T.lang);
+    word.classList.add(ok ? 'good' : 'wrong');
+    if (ok) { T.ok++; T.chars += [...target].length + 1; } else { T.bad++; }
     T.i++;
-    markCurrent();
+    if (T.words.length - T.i <= 16) appendSpeedWords();
+    return ok;
+  }
+  function updateSpeedTimer() {
+    const left = Math.max(0, Math.ceil((T.end - Date.now()) / 1000));
+    $('#tTimer').textContent = fmt(left);
+    $('#tTimer').classList.toggle('low', left <= 10);
+    if (!left) speedDone();
   }
   tInput.addEventListener('input', () => {
-    if (T.over) return;
+    if (current !== 'speed' || T.over) return;
+    if (T.end && Date.now() >= T.end) {
+      updateSpeedTimer();
+      return;
+    }
     const v = tInput.value.normalize('NFC');
-    if (!T.started && v.trim()) {
-      T.started = true;
-      const end = Date.now() + T.dur * 1000;
-      T.timer = setInterval(() => {
-        T.left = Math.max(0, Math.ceil((end - Date.now()) / 1000));
-        $('#tTimer').textContent = fmt(T.left);
-        $('#tTimer').classList.toggle('low', T.left <= 10);
-        if (T.left <= 0) speedDone();
-      }, 200);
+    if (!T.end && v.trim()) {
+      T.end = Date.now() + T.dur * 1000;
+      T.timer = setInterval(updateSpeedTimer, 200);
     }
     if (!composing && /\s/.test(v)) {
       const parts = v.split(/\s+/);
       const rest = parts.pop();
-      parts.filter(Boolean).forEach(submitWord);
+      const words = parts.filter(Boolean);
+      let error = false;
+      for (const word of words) {
+        if (!submitWord(word)) error = true;
+      }
+      if (error) SFX.error(); else if (words.length) SFX.word();
       tInput.value = rest;
+      markCurrent(rest);
       return;
     }
-    const cur = v.trim();
-    markCurrent(cur && !VN.plain(T.words[T.i]).toLowerCase().startsWith(VN.plain(cur).toLowerCase()));
+    markCurrent(v.trim());
   });
   tInput.addEventListener('keydown', e => { if (e.key.length === 1 && !e.metaKey && !e.ctrlKey && e.key !== ' ') SFX.key(); });
   $('#tRestart').onclick = resetSpeed;
@@ -607,7 +754,7 @@
   function openSetup() {
     screenSay = 'setup';
     renderSetup();
-    setTimeout(() => say('setup'), 200);
+    afterScreen(() => say('setup'), 200);
   }
   function renderSetup() {
     if (S.os === 'mac' && S.vi === 'vnwin') S.vi = 'telex';
@@ -646,7 +793,7 @@
     const enHelp = win
       ? { us: 'Bàn phím <b>US</b> là bàn phím tiếng Anh thông thường.', uk: 'Bàn phím <b>UK</b>: chọn <b>English (United Kingdom)</b> trong Language &amp; region. Chữ é: <kbd>AltGr</kbd>+<kbd>E</kbd>.',
           intl: 'Thêm bàn phím <b>United States-International</b> trong English → Language options. Phím <kbd>\'</kbd> <kbd>"</kbd> <kbd>`</kbd> <kbd>~</kbd> <kbd>^</kbd> là phím dấu: nhấn phím dấu rồi chữ (\' + e = é). Muốn gõ dấu nháy, nhấn <kbd>\'</kbd> rồi <kbd>Space</kbd>.' }[S.en]
-      : { us: 'Dùng bàn phím <b>ABC</b> hoặc <b>U.S.</b>', uk: 'Dùng bàn phím <b>British</b>.', intl: 'Dùng bàn phím <b>U.S. International – PC</b>.' }[S.en] +
+      : { us: 'Dùng bàn phím <b>ABC</b> hoặc <b>U.S.</b>', uk: 'Dùng bàn phím <b>British</b>.', intl: 'Dùng bàn phím <b>U.S. International – PC</b>. Muốn gõ dấu nháy, nhấn <kbd>\'</kbd> rồi <kbd>Space</kbd>.' }[S.en] +
         ' Trên Mac, gõ chữ có dấu bằng <kbd>⌥ option</kbd>: <kbd>⌥</kbd>+<kbd>E</kbd> rồi <kbd>E</kbd> = é. Hoặc giữ phím chữ để chọn.';
     return `<div class="how-vi">${vi}</div><div class="how-en"><h4>🇬🇧 Bàn phím tiếng Anh · English keyboard</h4><p>${enHelp}</p></div>`;
   }

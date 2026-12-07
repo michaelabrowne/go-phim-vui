@@ -18,11 +18,14 @@ const VN = (() => {
     return { base: nfc(out), tone };
   }
 
-  // Two words are equal if they have the same letters and the same tone,
-  // wherever the tone mark sits (hòa = hoà) and whatever the Unicode form.
-  const canon = w => { const { base, tone } = splitTone(w); return base + '|' + tone; };
-  const sameWord = (a, b) => canon(a) === canon(b);
-  const canonLine = s => s.trim().split(/\s+/).map(canon).join(' ');
+  // Vietnamese allows both tone-placement styles (hòa = hoà).
+  function canon(word, lang = 'vi') {
+    if (lang === 'en') return nfc(word);
+    const { base, tone } = splitTone(word);
+    return base + '|' + tone;
+  }
+  const sameWord = (a, b, lang) => canon(a, lang) === canon(b, lang);
+  const canonLine = (line, lang) => line.trim().split(/\s+/).map(word => canon(word, lang)).join(' ');
 
   // Letters only: removes every accent, đ → d.
   const plain = s => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd').replace(/Đ/g, 'D');
@@ -170,8 +173,7 @@ const VN = (() => {
     return keys;
   }
 
-  // How many of `keys` have been typed, given what is in the box. -1 means the
-  // word has gone wrong and needs Backspace.
+  // Find how far the learner is along the displayed sequence.
   function progress(typed, keys, scheme) {
     const states = type(keys, scheme);
     const t = nfc(typed);
@@ -179,5 +181,31 @@ const VN = (() => {
     return -1;
   }
 
-  return { splitTone, canon, sameWord, canonLine, plain, hasVietnamese, apply, type, keysFor, progress, placeTone };
+  // Find a route from a valid alternate spelling order, such as a tone typed
+  // before the final consonant or a horn added after typing both vowels.
+  function remainingKeys(typed, target, scheme) {
+    const shapes = SHAPE_KEY[scheme];
+    if (!shapes || !plain(target).startsWith(plain(typed))) return null;
+    const { base, tone } = splitTone(target);
+    const typedTone = splitTone(typed).tone;
+    if (typedTone && typedTone !== tone) return null;
+
+    let value = typed;
+    const keys = [];
+    const press = key => {
+      value = apply(value, key, scheme) ?? value + key;
+      keys.push(key);
+    };
+    const letterAt = index => [...splitTone(value).base][index];
+    for (const [index, letter] of [...base].entries()) {
+      if (letterAt(index) === undefined) press(plain(letter));
+      const shape = shapes[letter.toLowerCase()];
+      if (shape && letterAt(index) !== letter) press(shape);
+      if (letterAt(index) !== letter) return null;
+    }
+    if (tone && !typedTone) press(TONE_KEY[scheme][tone]);
+    return sameWord(value, target) ? keys : null;
+  }
+
+  return { splitTone, canon, sameWord, canonLine, plain, hasVietnamese, apply, type, keysFor, progress, remainingKeys, placeTone };
 })();

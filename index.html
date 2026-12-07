@@ -14,18 +14,31 @@
   <button id="back" class="iconbtn hidden" title="Quay lại · Back">←</button>
   <div class="brand"><span class="logo">⌨️</span><b>Gõ Phím Vui</b><small>Happy Typing</small></div>
   <div class="spacer"></div>
-  <button id="kbPill" class="pill" title="Cài bàn phím · Keyboard settings"></button>
-  <button id="replay" class="iconbtn" title="Nghe lại hướng dẫn · Hear instructions">🗣️</button>
+  <button id="kbPill" class="pill hidden" title="Cài bàn phím · Keyboard settings"></button>
+  <button id="replay" class="iconbtn hidden" title="Nghe lại hướng dẫn · Hear instructions">🗣️</button>
   <button id="voiceBtn" class="iconbtn" title="Giọng đọc · Voice"></button>
   <button id="soundBtn" class="iconbtn" title="Âm thanh · Sound"></button>
 </header>
 
 <main>
+  <section id="register" class="screen on" aria-labelledby="profileTitle">
+    <form id="profileForm" class="panel profile-panel">
+      <h1 id="profileTitle"><span id="profileTitleVi">Đăng ký</span> <small id="profileTitleEn" lang="en">Register</small></h1>
+      <label for="profileName">Tên <span lang="en">· Name</span></label>
+      <input id="profileName" class="typebox sm" autocomplete="name" required>
+      <label for="profileAge">Tuổi <span lang="en">· Age in years</span></label>
+      <input id="profileAge" class="typebox sm" type="number" inputmode="numeric" min="1" step="1" required>
+      <button id="profileSubmit" class="btn primary" type="submit">Bắt đầu · Start</button>
+      <p class="profile-note">Hồ sơ và tiến độ được lưu trong trình duyệt này. <span lang="en">Your profile and progress are saved in this browser.</span></p>
+    </form>
+  </section>
+
   <!-- HOME -->
-  <section id="home" class="screen on">
+  <section id="home" class="screen">
     <div class="hero">
-      <h1>Gõ Phím Vui</h1>
+      <h1 tabindex="-1">Gõ Phím Vui</h1>
       <p class="sub">Luyện gõ phím tiếng Việt và tiếng Anh · Typing practice in Vietnamese and English</p>
+      <button id="profileBtn" class="pill profile-btn"><strong id="profileDisplay"></strong><span>Sửa hồ sơ · Edit profile</span></button>
     </div>
     <div class="menu">
       <button class="card big" data-go="lessons"><span class="ic">📚</span><b>Bài học</b><small>Lessons</small></button>
@@ -60,15 +73,17 @@
 
   <!-- BALLOONS -->
   <section id="balloons" class="screen">
-    <div class="hud">
-      <span id="bScore" class="hud-score">0</span>
-      <span id="bHearts" class="hearts"></span>
-      <div class="spacer"></div>
-      <button id="bPause" class="iconbtn sm" title="Tạm dừng · Pause">⏸</button>
+    <div id="bPlay" inert>
+      <div class="hud">
+        <span id="bScore" class="hud-score">0</span>
+        <span id="bHearts" class="hearts"></span>
+        <div class="spacer"></div>
+        <button id="bPause" class="iconbtn sm" aria-label="Tạm dừng · Pause" title="Tạm dừng · Pause">⏸</button>
+      </div>
+      <div id="bSky" class="bsky"></div>
+      <div class="binput"><input id="bInput" class="typebox" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" placeholder="Gõ chữ trên quả bóng… · Type a balloon word…"></div>
     </div>
-    <div id="bSky" class="bsky"></div>
-    <div class="binput"><input id="bInput" class="typebox" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" placeholder="Gõ chữ trên quả bóng… · Type a balloon word…"></div>
-    <div id="bOverlay" class="overlay"></div>
+    <div id="bOverlay" class="overlay hidden" role="dialog" aria-labelledby="bMenuTitle"></div>
   </section>
 
   <!-- SPEED TEST -->

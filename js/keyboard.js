@@ -29,6 +29,9 @@ const KB = (() => {
         Digit0: ['đ', 'Đ'], BracketLeft: ['ư', 'Ư'], BracketRight: ['ơ', 'Ơ'], Equal: ['₫', '+'] } },
   };
 
+  const MAC_BRITISH = { ...LAYOUTS.uk, keys: { ...US, Digit3: ['3', '£'], IntlBackslash: ['§', '±'] } };
+  const layout = (id, os) => id === 'uk' && os === 'mac' ? MAC_BRITISH : LAYOUTS[id] || LAYOUTS.us;
+
   const FINGER = {};
   const zone = (f, codes) => codes.split(' ').forEach(c => FINGER[c] = f);
   zone('lp', 'Backquote Digit1 Tab KeyQ CapsLock KeyA ShiftLeft IntlBackslash KeyZ ControlLeft');
@@ -54,7 +57,7 @@ const KB = (() => {
   const show = ch => /^[\u0300-\u036f]$/.test(ch) ? ('a' + ch).normalize('NFC') : ch; // a tone key is shown on a sample vowel
 
   function render(container, layoutId, os) {
-    const L = LAYOUTS[layoutId] || LAYOUTS.us;
+    const L = layout(layoutId, os);
     container.innerHTML = '';
     container.dataset.layout = layoutId;
     for (const row of ROWS) {
@@ -89,8 +92,8 @@ const KB = (() => {
   }
 
   // Which physical key (and Shift?) types this character on this layout.
-  function find(ch, layoutId) {
-    const L = LAYOUTS[layoutId] || LAYOUTS.us;
+  function find(ch, layoutId, os) {
+    const L = layout(layoutId, os);
     for (const [code, [lo, hi]] of Object.entries(L.keys)) {
       if (lo === ch) return { code, shift: false };
       if (hi === ch && code !== 'Space') return { code, shift: true };
@@ -100,10 +103,10 @@ const KB = (() => {
   const shiftFor = code => (FINGER[code] || '').startsWith('l') ? 'ShiftRight' : 'ShiftLeft';
 
   // A step the child presses: a label and the physical keys to light up.
-  function step(ch, layoutId) {
+  function step(ch, layoutId, os) {
     if (ch === ' ') return { label: 'Space', codes: ['Space'] };
-    const direct = find(ch, layoutId);
-    const f = direct || find(ch.toLowerCase(), layoutId);
+    const direct = find(ch, layoutId, os);
+    const f = direct || find(ch.toLowerCase(), layoutId, os);
     if (!f) return { label: ch, codes: [] };
     const shift = direct ? f.shift : ch !== ch.toLowerCase();
     const label = show(ch.length === 1 && /[a-z]/i.test(ch) ? ch.toUpperCase() : ch);
@@ -114,21 +117,27 @@ const KB = (() => {
   function accentSteps(ch, os, layoutId) {
     const base = VN.plain(ch);
     const up = ch !== ch.toLowerCase();
-    const letter = step(up ? base.toUpperCase() : base, layoutId);
+    const letter = step(up ? base.toUpperCase() : base, layoutId, os);
     const mark = ch.normalize('NFD').slice(1);
     if (os === 'mac') {
       const k = { '\u0301': ['E', 'KeyE'], '\u0300': ['`', 'Backquote'], '\u0308': ['U', 'KeyU'], '\u0303': ['N', 'KeyN'], '\u0302': ['I', 'KeyI'] }[mark];
-      if (ch.toLowerCase() === 'ç') return [{ label: '⌥ C', codes: ['AltLeft', 'KeyC'] }];
-      if (k) return [{ label: '⌥ ' + k[0], codes: ['AltLeft', k[1]] }, letter];
+      if (ch.toLowerCase() === 'ç') return [{ label: '⌥ C', codes: ['KeyC', 'AltLeft'] }];
+      if (k) return [{ label: '⌥ ' + k[0], codes: [k[1], 'AltLeft'] }, letter];
     } else if (layoutId === 'intl') {
-      const k = { '\u0301': ["'", 'Quote', false], '\u0300': ['`', 'Backquote', false], '\u0308': ['"', 'Quote', true], '\u0303': ['~', 'Backquote', true], '\u0302': ['^', 'Digit6', true] }[mark];
-      if (ch.toLowerCase() === 'ç') return [{ label: "'", codes: ['Quote'] }, step(up ? 'C' : 'c', layoutId)];
-      if (k) return [{ label: (k[2] ? '⇧ ' : '') + k[0], codes: k[2] ? [k[1], 'ShiftRight'] : [k[1]] }, letter];
+      const k = { '\u0301': "'", '\u0300': '`', '\u0308': '"', '\u0303': '~', '\u0302': '^' }[mark];
+      if (ch.toLowerCase() === 'ç') return [step("'", layoutId, os), letter];
+      if (k) return [step(k, layoutId, os), letter];
     } else if (layoutId === 'uk' && mark === '\u0301') {
       return [{ label: 'AltGr + ' + base.toUpperCase(), codes: ['AltRight', letter.codes[0]] }];
     }
     return [{ label: ch, codes: [], missing: true }];
   }
 
-  return { LAYOUTS, ROWS, FINGER, FINGER_NAME, render, find, step, accentSteps, show };
+  function englishSteps(ch, os, layoutId) {
+    if (/[^\x00-\x7f]/.test(ch)) return accentSteps(ch, os, layoutId);
+    const key = step(ch, layoutId, os);
+    return layoutId === 'intl' && "'\"`~^".includes(ch) ? [key, step(' ', layoutId, os)] : [key];
+  }
+
+  return { LAYOUTS, ROWS, FINGER, FINGER_NAME, render, find, step, englishSteps, show };
 })();
