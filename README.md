@@ -1,0 +1,44 @@
+# Gõ Phím Vui — Happy Typing
+
+A browser typing game that helps children practise typing in Vietnamese and English on Windows and Mac, including Vietnamese diacritics. It works in Edge, Chrome, Safari and Firefox. Open `index.html` directly; it needs no install, server or internet connection.
+
+## What's inside
+
+- **Bài học · Lessons**: 18 lessons in three tracks.
+  - Keyboard basics: home row, top row, bottom row, capitals.
+  - English: words, sentences, apostrophes and accents (café, piñata).
+  - Vietnamese: â ă ê ô ơ ư đ, each tone, everyday words, sentences, proverbs, and a mixed Vietnamese/English lesson that practises switching keyboards.
+
+  Each line shows the keys to press next (for example `v i e e t j` in Telex), lights the key on a finger-coloured on-screen keyboard and names the finger to use. Lessons award 1–3 stars for accuracy and unlock in order.
+- **Bong bóng chữ · Word balloons**: type the word on a balloon to pop it before it floats away. Choose Vietnamese, English or both, at three difficulty levels.
+- **Thi tốc độ · Speed test**: type common words for 30 seconds, 1 minute or 2 minutes, then see words per minute and accuracy. Your best score is saved.
+- **Cài bàn phím · Keyboard setup**: choose these settings:
+  - Computer: Windows or Mac.
+  - English keyboard: US, UK or US International.
+  - Vietnamese typing: Telex, VNI, or the Windows *Vietnamese* layout.
+  - Input method: the computer's own Vietnamese keyboard, or the game's built-in Telex/VNI, which needs nothing installed.
+
+  The setup screen gives step-by-step instructions for adding the keyboard on each system and has a test box that tells you whether Vietnamese input is working.
+
+Instructions are spoken in Vietnamese. The 🗣️ button repeats them, and 💬 and 🔔 turn the voice and sound effects off. Progress is saved in the browser (localStorage).
+
+## How the checking works
+
+The game compares the text in the typing box, not individual keystrokes. That lets it accept the system Telex/VNI keyboards on Mac and Windows 11, UniKey/EVKey, dead keys and Option-key accents. Words are compared after Unicode normalisation, ignoring where the tone mark sits, so *hòa* and *hoà* both count. Letters that are right but still missing a mark are shown in amber until the word is finished.
+
+## Files
+
+- `js/content.js`: lessons, word lists and every spoken instruction
+- `js/vn.js`: Vietnamese comparison plus the Telex / VNI / Windows-layout engines used for key hints and the built-in input method
+- `js/keyboard.js`: keyboard layouts, finger zones, on-screen keyboard, accent recipes
+- `js/app.js`: screens and game logic
+- `js/sound.js`: quiet Web Audio effects and voice playback
+
+## Voices
+
+The spoken lines are pre-recorded with Microsoft neural voices (Vietnamese: Hoài My; English: Sonia) into `assets/voice`. Any line without a recording falls back to the browser's own voice. After changing text in `content.js`, rerun the recorder (from the repository root):
+
+```bash
+python3 -m venv tools/.venv && tools/.venv/bin/pip install edge-tts
+node typing/tools/make_voices.mjs
+```

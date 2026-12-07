@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Gõ Phím Vui – Happy Typing</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>⌨️</text></svg>">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<div class="sky-bg" aria-hidden="true"><i class="cloud c1"></i><i class="cloud c2"></i><i class="cloud c3"></i><i class="hill"></i></div>
+
+<header class="topbar">
+  <button id="back" class="iconbtn hidden" title="Quay lại · Back">←</button>
+  <div class="brand"><span class="logo">⌨️</span><b>Gõ Phím Vui</b><small>Happy Typing</small></div>
+  <div class="spacer"></div>
+  <button id="kbPill" class="pill" title="Cài bàn phím · Keyboard settings"></button>
+  <button id="replay" class="iconbtn" title="Nghe lại hướng dẫn · Hear instructions">🗣️</button>
+  <button id="voiceBtn" class="iconbtn" title="Giọng đọc · Voice"></button>
+  <button id="soundBtn" class="iconbtn" title="Âm thanh · Sound"></button>
+</header>
+
+<main>
+  <!-- HOME -->
+  <section id="home" class="screen on">
+    <div class="hero">
+      <h1>Gõ Phím Vui</h1>
+      <p class="sub">Luyện gõ phím tiếng Việt và tiếng Anh · Typing practice in Vietnamese and English</p>
+    </div>
+    <div class="menu">
+      <button class="card big" data-go="lessons"><span class="ic">📚</span><b>Bài học</b><small>Lessons</small></button>
+      <button class="card big" data-go="balloons"><span class="ic">🎈</span><b>Bong bóng chữ</b><small>Word balloons</small></button>
+      <button class="card big" data-go="speed"><span class="ic">⏱️</span><b>Thi tốc độ</b><small>Speed test</small></button>
+      <button class="card big" data-go="setup"><span class="ic">⚙️</span><b>Cài bàn phím</b><small>Keyboard setup</small></button>
+    </div>
+    <p class="posture">🪑 Ngồi thẳng lưng, đặt hai ngón trỏ lên phím <kbd>F</kbd> và <kbd>J</kbd>. <span>Sit up straight, index fingers on F and J.</span></p>
+  </section>
+
+  <!-- LESSON LIST -->
+  <section id="lessons" class="screen"><div id="lessonList" class="lesson-list"></div></section>
+
+  <!-- LESSON PLAYER -->
+  <section id="play" class="screen">
+    <div class="panel play-panel">
+      <div class="play-head">
+        <div><h2 id="pTitle"></h2><small id="pSub"></small></div>
+        <div class="spacer"></div>
+        <div id="pDots" class="dots"></div>
+        <button id="pListen" class="iconbtn sm" title="Nghe dòng này · Hear this line">🔊</button>
+      </div>
+      <p id="pTip" class="tip"></p>
+      <div id="pLangBar" class="langbar"></div>
+      <div id="pTarget" class="target" aria-live="polite"></div>
+      <input id="pInput" class="typebox" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" placeholder="Gõ vào đây… · Type here…">
+      <div id="pWarn" class="warn hidden"></div>
+      <div id="pHint" class="hint"></div>
+    </div>
+    <div class="osk-wrap"><div id="pKb" class="osk"></div><button id="oskToggle" class="linkbtn">Ẩn bàn phím · Hide keyboard</button></div>
+  </section>
+
+  <!-- BALLOONS -->
+  <section id="balloons" class="screen">
+    <div class="hud">
+      <span id="bScore" class="hud-score">0</span>
+      <span id="bHearts" class="hearts"></span>
+      <div class="spacer"></div>
+      <button id="bPause" class="iconbtn sm" title="Tạm dừng · Pause">⏸</button>
+    </div>
+    <div id="bSky" class="bsky"></div>
+    <div class="binput"><input id="bInput" class="typebox" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" placeholder="Gõ chữ trên quả bóng… · Type a balloon word…"></div>
+    <div id="bOverlay" class="overlay"></div>
+  </section>
+
+  <!-- SPEED TEST -->
+  <section id="speed" class="screen">
+    <div class="panel speed-panel">
+      <div class="speed-head">
+        <div class="seg" id="tLang"><button data-v="vi">Tiếng Việt</button><button data-v="en">English</button></div>
+        <div class="seg" id="tDur"><button data-v="30">30 giây</button><button data-v="60">1 phút</button><button data-v="120">2 phút</button></div>
+        <div class="spacer"></div>
+        <span id="tBest" class="best"></span>
+      </div>
+      <div id="tWords" class="words"><div id="tInner"></div></div>
+      <div class="speed-row">
+        <input id="tInput" class="typebox" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" placeholder="Bắt đầu gõ để tính giờ · Start typing to begin">
+        <span id="tTimer" class="timer">1:00</span>
+        <button id="tRestart" class="btn" title="Làm lại · Restart">↻</button>
+      </div>
+      <div id="tResult" class="result hidden"></div>
+    </div>
+  </section>
+
+  <!-- SETUP -->
+  <section id="setup" class="screen">
+    <div class="panel setup-panel">
+      <h2>Cài bàn phím <small>Keyboard setup</small></h2>
+      <div class="opts">
+        <label>Máy tính · Computer</label>
+        <div class="seg" id="sOs"><button data-v="win">⊞ Windows</button><button data-v="mac">⌘ Mac</button></div>
+        <label>Bàn phím tiếng Anh · English keyboard</label>
+        <div class="seg" id="sEn"><button data-v="us">US</button><button data-v="uk">UK</button><button data-v="intl">US International</button></div>
+        <label>Cách gõ tiếng Việt · Vietnamese typing</label>
+        <div class="seg" id="sVi"><button data-v="telex">Telex</button><button data-v="vni">VNI</button><button data-v="vnwin">Vietnamese (Windows)</button></div>
+        <label>Bộ gõ · Input method</label>
+        <div class="seg" id="sIme"><button data-v="os">Bàn phím của máy</button><button data-v="game">Bộ gõ của trò chơi</button></div>
+      </div>
+      <div id="sHow" class="how"></div>
+      <div class="testrow">
+        <div><b>Gõ thử · Try it:</b> <span class="sample">Tiếng Việt</span></div>
+        <input id="sTest" class="typebox sm" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" placeholder="Gõ: Tiếng Việt">
+        <div id="sTestMsg" class="testmsg"></div>
+      </div>
+      <div class="seg small" id="sPreview"><button data-v="vi">Xem bàn phím tiếng Việt</button><button data-v="en">Xem bàn phím tiếng Anh</button></div>
+      <div id="sKb" class="osk"></div>
+    </div>
+  </section>
+</main>
+
+<div id="modal" class="overlay modal hidden"></div>
+
+<script src="data/voices.js" onerror="window.VOICE_FILES={}"></script>
+<script src="js/vn.js"></script>
+<script src="js/content.js"></script>
+<script src="js/keyboard.js"></script>
+<script src="js/sound.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>
