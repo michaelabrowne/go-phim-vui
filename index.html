@@ -29,8 +29,17 @@
       <label for="profileAge">Tuổi <span lang="en">· Age in years</span></label>
       <input id="profileAge" class="typebox sm" type="number" inputmode="numeric" min="1" step="1" required>
       <button id="profileSubmit" class="btn primary" type="submit">Bắt đầu · Start</button>
-      <p class="profile-note">Hồ sơ và tiến độ được lưu trong trình duyệt này. <span lang="en">Your profile and progress are saved in this browser.</span></p>
+      <button id="profileDelete" class="linkbtn danger hidden" type="button"></button>
+      <p class="profile-note">Mỗi người học có tiến độ riêng, lưu trong trình duyệt này. <span lang="en">Each learner has their own progress, saved in this browser.</span></p>
     </form>
+  </section>
+
+  <!-- WHO'S TYPING -->
+  <section id="who" class="screen" aria-labelledby="whoTitle">
+    <div class="who-panel">
+      <h1 id="whoTitle">Ai đang gõ? <small lang="en">Who's typing?</small></h1>
+      <div id="whoList" class="who-list"></div>
+    </div>
   </section>
 
   <!-- HOME -->
@@ -38,7 +47,10 @@
     <div class="hero">
       <h1 tabindex="-1">Gõ Phím Vui</h1>
       <p class="sub">Luyện gõ phím tiếng Việt và tiếng Anh · Typing practice in Vietnamese and English</p>
-      <button id="profileBtn" class="pill profile-btn"><strong id="profileDisplay"></strong><span>Sửa hồ sơ · Edit profile</span></button>
+      <div class="profile-row">
+        <button id="profileBtn" class="pill profile-btn"><strong id="profileDisplay"></strong><span>Sửa hồ sơ · Edit profile</span></button>
+        <button id="switchBtn" class="pill profile-btn">⇄ <span>Đổi người học · Change learner</span></button>
+      </div>
     </div>
     <div class="menu">
       <button class="card big" data-go="lessons"><span class="ic">📚</span><b>Bài học</b><small>Lessons</small></button>

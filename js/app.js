@@ -11,11 +11,22 @@
   const detectOS = () => /mac|iphone|ipad/i.test((navigator.userAgentData && navigator.userAgentData.platform) || navigator.platform || navigator.userAgent) ? 'mac' : 'win';
   let DB; try { DB = JSON.parse(localStorage.getItem(STORE)) || {}; } catch (e) { DB = {}; }
   DB.s = Object.assign({ os: detectOS(), en: 'us', vi: 'telex', ime: 'os', sound: true, voice: true, osk: true }, DB.s || {});
-  DB.lessons = DB.lessons || {}; DB.best = DB.best || {};
-  if (typeof DB.profile?.name !== 'string' || !DB.profile.name.trim() ||
-      !Number.isSafeInteger(DB.profile.age) || DB.profile.age < 1) DB.profile = null;
+  // Each learner keeps their own lessons and best scores; keyboard and sound settings belong to the computer.
+  const okLearner = l => l && typeof l.id === 'string' && typeof l.name === 'string' && l.name.trim() && Number.isSafeInteger(l.age) && l.age >= 1;
+  DB.learners = Array.isArray(DB.learners) ? DB.learners.filter(okLearner) : [];
+  const newId = () => 'l' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+  let moved = false;
+  if (DB.profile && okLearner({ id: 'x', ...DB.profile })) {  // the single profile of earlier versions
+    const id = newId();
+    DB.learners.push({ id, name: DB.profile.name, age: DB.profile.age, lessons: DB.lessons || {}, best: DB.best || {} });
+    DB.cur = id; moved = true;
+  }
+  delete DB.profile; delete DB.lessons; delete DB.best;
+  DB.learners.forEach(l => { l.lessons = l.lessons || {}; l.best = l.best || {}; });
+  const me = () => DB.learners.find(l => l.id === DB.cur) || null;
   const S = DB.s;
   const save = () => { try { localStorage.setItem(STORE, JSON.stringify(DB)); } catch (e) {} };
+  if (moved) save();
   SFX.enabled = S.sound; VOICE.enabled = S.voice;
 
   const say = key => VOICE.say(SAY[key] || key, 'vi');
@@ -47,23 +58,23 @@
     screenTimers.add(timer);
   }
   function go(id) {
-    if (!DB.profile) id = 'register';
+    if (!me() && id !== 'register' && id !== 'who') id = DB.learners.length ? 'who' : 'register';
     screenTimers.forEach(timer => clearTimeout(timer));
     screenTimers.clear();
     if (leave) { const f = leave; leave = null; f(); }
     VOICE.stop();
     $$('.screen').forEach(s => s.classList.toggle('on', s.id === id));
     current = id;
-    $('#back').classList.toggle('hidden', !DB.profile || id === 'home');
+    $('#back').classList.toggle('hidden', id === 'home' || (!me() && !(id === 'register' && DB.learners.length)));
     $('#kbPill').classList.toggle('hidden', id === 'register');
     $('#replay').classList.toggle('hidden', id === 'register');
-    ({ home: openHome, register: openProfile, lessons: openLessons, balloons: openBalloons, speed: openSpeed, setup: openSetup })[id]?.();
+    ({ home: openHome, who: openWho, register: openProfile, lessons: openLessons, balloons: openBalloons, speed: openSpeed, setup: openSetup })[id]?.();
   }
   $$('[data-go]').forEach(b => b.onclick = () => { SFX.tick(); go(b.dataset.go); });
   $('#back').onclick = () => {
-    const fromProfile = current === 'register';
-    go(current === 'play' ? 'lessons' : 'home');
-    if (fromProfile && DB.profile) $('#profileBtn').focus();
+    const fromProfile = current === 'register' && editing;
+    go(current === 'play' ? 'lessons' : current === 'register' && !editing ? 'who' : 'home');
+    if (fromProfile && me()) $('#profileBtn').focus();
   };
   $('#replay').onclick = () => typeof screenSay === 'function' ? screenSay() : say(screenSay);
 
@@ -71,12 +82,33 @@
   const profileForm = $('#profileForm');
   const profileName = $('#profileName');
   const profileAge = $('#profileAge');
+  let editing = false;  // the form edits the current learner (true) or adds a new one (false)
   function openHome() {
     screenSay = 'welcome';
-    $('#profileDisplay').textContent = DB.profile.name;
+    $('#profileDisplay').textContent = me().name;
+  }
+  const starCount = l => Object.values(l.lessons).reduce((n, r) => n + (r.stars || 0), 0);
+  const tint = name => ['#3d7fe0', '#20a275', '#d08b12', '#d6544b', '#8a5cd6', '#1d9bb0'][[...name].reduce((h, c) => h + c.codePointAt(0), 0) % 6];
+  function openWho() {
+    screenSay = 'welcome';
+    const box = $('#whoList');
+    box.innerHTML = DB.learners.map(() => `<button class="card learner"><span class="avatar"></span><b></b><small></small></button>`).join('') +
+      `<button class="card learner add" id="whoAdd"><span class="avatar">＋</span><b>Thêm người học</b><small>Add a learner</small></button>`;
+    [...box.querySelectorAll('.learner:not(.add)')].forEach((b, i) => {
+      const l = DB.learners[i];
+      b.querySelector('.avatar').textContent = [...l.name.trim()][0].toUpperCase();
+      b.querySelector('.avatar').style.background = tint(l.name);
+      b.querySelector('b').textContent = l.name;
+      b.querySelector('small').textContent = `${l.age} tuổi · ★ ${starCount(l)}`;
+      if (l.id === DB.cur) b.classList.add('current');
+      b.onclick = () => { SFX.tick(); DB.cur = l.id; save(); go('home'); $('#home h1').focus(); say('welcome'); };
+    });
+    $('#whoAdd').onclick = () => { SFX.tick(); editing = false; go('register'); };
+    (box.querySelector('.current') || box.firstElementChild).focus();
   }
   function openProfile() {
-    const profile = DB.profile;
+    if (!me()) editing = false;
+    const profile = editing ? me() : null;
     profileName.setCustomValidity('');
     profileAge.setCustomValidity('');
     profileName.value = profile?.name || '';
@@ -84,9 +116,21 @@
     $('#profileTitleVi').textContent = profile ? 'Hồ sơ' : 'Đăng ký';
     $('#profileTitleEn').textContent = profile ? 'Edit profile' : 'Register';
     $('#profileSubmit').textContent = profile ? 'Lưu · Save' : 'Bắt đầu · Start';
+    $('#profileDelete').classList.toggle('hidden', !profile);
+    $('#profileDelete').textContent = 'Xoá người học này · Delete this learner';
+    delete $('#profileDelete').dataset.armed;
     profileName.focus();
   }
-  $('#profileBtn').onclick = () => go('register');
+  $('#profileBtn').onclick = () => { editing = true; go('register'); };
+  $('#switchBtn').onclick = () => { SFX.tick(); go('who'); };
+  // Deleting takes two clicks, because it removes the learner's progress for good.
+  $('#profileDelete').onclick = () => {
+    const b = $('#profileDelete'), l = me();
+    if (!l) return;
+    if (!b.dataset.armed) { b.dataset.armed = '1'; b.textContent = `Bấm lần nữa để xoá ${l.name} và tiến độ · Click again to delete ${l.name} and their progress`; return; }
+    DB.learners = DB.learners.filter(x => x !== l); DB.cur = null; save();
+    go(DB.learners.length ? 'who' : 'register');
+  };
   profileName.oninput = () => profileName.setCustomValidity('');
   profileAge.oninput = () => profileAge.setCustomValidity('');
   profileForm.onsubmit = e => {
@@ -95,12 +139,15 @@
     const age = profileAge.valueAsNumber;
     profileName.setCustomValidity(name ? '' : 'Nhập tên của bạn. · Enter your name.');
     profileAge.setCustomValidity(Number.isSafeInteger(age) && age >= 1 ? '' : 'Nhập tuổi theo năm. · Enter your age in whole years.');
+    const self = editing ? me() : null;
+    const taken = DB.learners.some(l => l !== self && l.name.trim().toLocaleLowerCase('vi') === name.toLocaleLowerCase('vi'));
+    if (taken) profileName.setCustomValidity('Tên này đã có. Hãy thêm họ hoặc một chữ cái. · That name is taken: add a surname or initial.');
     if (!profileForm.reportValidity()) return;
-    const editing = !!DB.profile;
-    DB.profile = { name, age };
+    if (self) Object.assign(self, { name, age });
+    else { const id = newId(); DB.learners.push({ id, name, age, lessons: {}, best: {} }); DB.cur = id; }
     save();
     go('home');
-    if (editing) $('#profileBtn').focus();
+    if (self) $('#profileBtn').focus();
     else {
       $('#home h1').focus();
       say('welcome');
@@ -153,7 +200,7 @@
   function unlocked(L) {
     const list = LESSONS.filter(l => l.sec === L.sec);
     const i = list.indexOf(L);
-    return i === 0 || (DB.lessons[list[i - 1].id]?.stars || 0) > 0;
+    return i === 0 || (me().lessons[list[i - 1].id]?.stars || 0) > 0;
   }
   function openLessons() {
     screenSay = 'lessons';
@@ -161,7 +208,7 @@
     box.innerHTML = SECTIONS.map(sec => `
       <div class="sec"><h3>${sec.icon} ${sec.title} <small>${sec.en}</small></h3><div class="grid">
       ${LESSONS.filter(l => l.sec === sec.id).map((l, n) => {
-        const r = DB.lessons[l.id], open = unlocked(l);
+        const r = me().lessons[l.id], open = unlocked(l);
         return `<button class="card lesson ${open ? '' : 'locked'}" data-id="${l.id}" ${open ? '' : 'disabled'}>
           <span class="num">${n + 1}</span><b>${esc(l.title)}</b><small>${esc(l.en)}</small>
           ${open ? starsHtml(r?.stars || 0) : '<span class="lock">🔒</span>'}</button>`;
@@ -403,8 +450,8 @@
     const acc = Math.max(0, 1 - P.errors / Math.max(1, P.chars));
     const wpm = Math.round(P.words / Math.max(P.ms / 60000, 0.05));
     const stars = acc >= 0.95 ? 3 : acc >= 0.85 ? 2 : 1;
-    const prev = DB.lessons[P.L.id] || {};
-    DB.lessons[P.L.id] = { stars: Math.max(stars, prev.stars || 0), acc: Math.max(acc, prev.acc || 0), wpm: Math.max(wpm, prev.wpm || 0) };
+    const prev = me().lessons[P.L.id] || {};
+    me().lessons[P.L.id] = { stars: Math.max(stars, prev.stars || 0), acc: Math.max(acc, prev.acc || 0), wpm: Math.max(wpm, prev.wpm || 0) };
     save();
     afterScreen(() => showLessonResult(acc, wpm, stars), 450);
   }
@@ -467,7 +514,7 @@
       <div class="actions"><button class="btn primary" id="gStart">${over ? '↻ Chơi lại' : '▶ Bắt đầu'}</button></div></div>`;
     o.classList.remove('hidden');
     const refreshBest = () => {
-      if (over) $('#gBest').textContent = DB.best['b_' + G.lang + '_' + G.level] || 0;
+      if (over) $('#gBest').textContent = me().best['b_' + G.lang + '_' + G.level] || 0;
     };
     segInit('#gLang', () => G.lang, v => { G.lang = v; refreshBest(); });
     segInit('#gLevel', () => G.level, v => { G.level = v; refreshBest(); });
@@ -602,7 +649,7 @@
     $('#bPlay').inert = true;
     bInput.disabled = true;
     const k = 'b_' + G.lang + '_' + G.level;
-    DB.best[k] = Math.max(DB.best[k] || 0, G.score); save();
+    me().best[k] = Math.max(me().best[k] || 0, G.score); save();
     say('balloonsOver');
     afterScreen(() => balloonMenu(true), 400);
   }
@@ -655,7 +702,7 @@
     $('#tResult').classList.add('hidden');
     $('#tTimer').textContent = fmt(T.dur);
     $('#tTimer').classList.remove('low');
-    const best = DB.best['t_' + T.lang + '_' + T.dur];
+    const best = me().best['t_' + T.lang + '_' + T.dur];
     $('#tBest').innerHTML = best ? `🏆 Cao nhất · Best: <b>${best}</b> từ/phút` : '';
     tInput.value = ''; tInput.disabled = false; tInput.lang = T.lang;
     tInput.placeholder = T.lang === 'vi' ? 'Bật bàn phím tiếng Việt rồi bắt đầu gõ · Start typing to begin' : 'Use the English keyboard, then start typing';
@@ -727,8 +774,8 @@
     const wpm = Math.round(T.ok / mins);
     const acc = T.ok + T.bad ? Math.round(100 * T.ok / (T.ok + T.bad)) : 0;
     const k = 't_' + T.lang + '_' + T.dur;
-    const isBest = wpm > (DB.best[k] || 0);
-    if (isBest) DB.best[k] = wpm;
+    const isBest = wpm > (me().best[k] || 0);
+    if (isBest) me().best[k] = wpm;
     save();
     SFX.win();
     say('speedDone');
@@ -820,5 +867,5 @@
 
   // ---------- start ----------
   refreshBar();
-  go('home');
+  go(DB.learners.length > 1 ? 'who' : 'home');
 })();

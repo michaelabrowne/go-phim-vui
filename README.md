@@ -2,7 +2,13 @@
 
 A browser typing game that helps children practise typing in Vietnamese and English on Windows and Mac, including Vietnamese diacritics. It works in Edge, Chrome, Safari and Firefox. Open `index.html` directly; it needs no install, server or internet connection.
 
-Enter your name and age in whole years to start. Select your name on the home screen to edit your profile. Each browser keeps one learner profile and its progress in local storage.
+Enter your name and age in whole years to start. Several children can share one computer, and each keeps their own lessons, stars and best scores:
+
+- **⇄ Đổi người học · Change learner** on the home screen opens **Ai đang gõ? · Who's typing?**. Pick a name, or **Thêm người học · Add a learner**.
+- When more than one learner is saved, the game opens on *Who's typing?*.
+- Select your name on the home screen to edit your profile. **Xoá người học này · Delete this learner** at the bottom of that form removes the learner and their progress; it asks for a second click first.
+
+Keyboard, sound and voice settings belong to the computer, so they are shared by all learners. Everything is kept in the browser's local storage. A profile saved by an earlier version becomes the first learner, with its progress.
 
 ## What's inside
 
